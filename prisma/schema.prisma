@@ -1,0 +1,334 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Role {
+  id          Int     @id @default(autoincrement())
+  name        String  @unique @db.VarChar(30)
+  description String? @db.VarChar(150)
+
+  users    User[]
+  policies AuthorizationPolicy[]
+
+  @@map("roles")
+}
+
+model AuthorizationPolicy {
+  id             Int     @id @default(autoincrement())
+  roleId         Int     @map("role_id")
+  permissionName String  @map("permission_name") @db.VarChar(100)
+  description    String? @db.VarChar(150)
+  isGranted      Boolean @default(false) @map("is_granted")
+
+  role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([roleId, permissionName])
+  @@index([roleId])
+  @@map("authorization_policies")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  roleId       Int      @map("role_id")
+  fullName     String   @map("full_name") @db.VarChar(100)
+  email        String   @unique @db.VarChar(100)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  role                                   Role                          @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  farmersRegistered                      Farmer[]                      @relation("FarmerRegisteredBy")
+  requestsReviewed                       AssistanceRequest[]           @relation("RequestReviewedBy")
+  requestsCancelled                      AssistanceRequest[]           @relation("RequestCancelledBy")
+  distributions                          Distribution[]                @relation("DistributionReleasedBy")
+  stockMovements                         StockMovement[]               @relation("MovementRecordedBy")
+  auditLogs                              AuditLog[]
+  eligibilityVerifications               FarmerEligibilityAssessment[] @relation("EligibilityVerifiedBy")
+  distributionAuthorizationVerifications Distribution[]                @relation("DistributionAuthorizationVerifiedBy")
+
+  @@index([roleId])
+  @@map("users")
+}
+
+model Barangay {
+  id           Int    @id @default(autoincrement())
+  name         String @db.VarChar(30)
+  municipality String @db.VarChar(80)
+
+  farmers Farmer[]
+
+  @@map("barangays")
+}
+
+model Farmer {
+  id           Int       @id @default(autoincrement())
+  barangayId   Int       @map("barangay_id")
+  registeredBy Int       @map("registered_by")
+  farmerNo     String    @unique @map("farmer_no") @db.VarChar(30)
+  firstName    String    @map("first_name") @db.VarChar(60)
+  lastName     String    @map("last_name") @db.VarChar(60)
+  contactNo    String?   @map("contact_no") @db.VarChar(20)
+  farmSizeHa   Decimal?  @map("farm_size_ha") @db.Decimal(6, 2)
+  mainCrop     String?   @map("main_crop") @db.VarChar(60)
+  isActive     Boolean   @default(true) @map("is_active")
+  consentGiven Boolean   @default(false) @map("consent_given")
+  consentAt    DateTime? @map("consent_at") @db.Timestamp(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+
+  barangay               Barangay                      @relation(fields: [barangayId], references: [id], onDelete: Restrict)
+  registrar              User                          @relation("FarmerRegisteredBy", fields: [registeredBy], references: [id], onDelete: Restrict)
+  requests               AssistanceRequest[]
+  eligibilityAssessments FarmerEligibilityAssessment[]
+
+  @@index([barangayId])
+  @@index([registeredBy])
+  @@index([lastName, firstName])
+  @@map("farmers")
+}
+
+model AssistanceProgram {
+  id          Int       @id @default(autoincrement())
+  name        String    @db.VarChar(100)
+  description String?
+  startDate   DateTime  @map("start_date") @db.Date
+  endDate     DateTime? @map("end_date") @db.Date
+  status      String    @default("active") @db.VarChar(15)
+
+  requests               AssistanceRequest[]
+  cancellationPolicies   CancellationPolicy[]
+  eligibilityCriteria    ProgramEligibilityCriteria?
+  eligibilityAssessments FarmerEligibilityAssessment[]
+
+  @@map("assistance_programs")
+}
+
+model CancellationPolicy {
+  id            Int      @id @default(autoincrement())
+  programId     Int      @map("program_id")
+  policyText    String   @map("policy_text")
+  effectiveDate DateTime @map("effective_date") @db.Date
+  isActive      Boolean  @default(true) @map("is_active")
+
+  program AssistanceProgram @relation(fields: [programId], references: [id], onDelete: Restrict)
+
+  @@index([programId])
+  @@map("cancellation_policies")
+}
+
+model Supplier {
+  id            Int     @id @default(autoincrement())
+  name          String  @db.VarChar(100)
+  contactPerson String? @map("contact_person") @db.VarChar(100)
+  contactNo     String? @map("contact_no") @db.VarChar(20)
+  email         String? @db.VarChar(100)
+  address       String? @db.VarChar(150)
+  isActive      Boolean @default(true) @map("is_active")
+
+  items SupplyItem[]
+
+  @@map("suppliers")
+}
+
+model SupplyItem {
+  id             Int     @id @default(autoincrement())
+  supplierId     Int?    @map("supplier_id")
+  name           String  @unique @db.VarChar(100)
+  category       String  @db.VarChar(20)
+  unit           String  @db.VarChar(20)
+  quantityOnHand Int     @default(0) @map("quantity_on_hand")
+  reorderLevel   Int     @default(0) @map("reorder_level")
+  isActive       Boolean @default(true) @map("is_active")
+
+  supplier          Supplier?          @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  requestItems      RequestItem[]
+  distributionItems DistributionItem[]
+  stockMovements    StockMovement[]
+
+  @@index([supplierId])
+  @@map("supply_items")
+}
+
+model AssistanceRequest {
+  id                 Int               @id @default(autoincrement())
+  trackingNumber   String? @unique @map("tracking_number") @db.VarChar(30)
+  trackingPinHash  String? @map("tracking_pin_hash") @db.VarChar(255)
+  farmerId           Int               @map("farmer_id")
+  programId          Int               @map("program_id")
+  reviewedBy         Int?              @map("reviewed_by")
+  status             String            @default("pending") @db.VarChar(15)
+  remarks            String?           @db.VarChar(255)
+  reviewedAt         DateTime?         @map("reviewed_at") @db.Timestamp(6)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamp(6)
+  cancelledBy        Int?              @map("cancelled_by")
+  cancelledAt        DateTime?         @map("cancelled_at") @db.Timestamp(6)
+  cancellationReason String?           @map("cancellation_reason") @db.VarChar(255)
+  farmer             Farmer            @relation(fields: [farmerId], references: [id], onDelete: Restrict)
+  program            AssistanceProgram @relation(fields: [programId], references: [id], onDelete: Restrict)
+  reviewer           User?             @relation("RequestReviewedBy", fields: [reviewedBy], references: [id], onDelete: Restrict)
+  canceller          User?             @relation("RequestCancelledBy", fields: [cancelledBy], references: [id], onDelete: Restrict)
+  items              RequestItem[]
+  feedback           Feedback[]
+  distributions      Distribution[]
+
+  @@index([farmerId])
+  @@index([cancelledBy])
+  @@index([programId])
+  @@index([reviewedBy])
+  @@index([status])
+  @@map("assistance_requests")
+}
+
+model RequestItem {
+  id                Int  @id @default(autoincrement())
+  requestId         Int  @map("request_id")
+  supplyItemId      Int  @map("supply_item_id")
+  quantityRequested Int  @map("quantity_requested")
+  quantityApproved  Int? @map("quantity_approved")
+
+  request    AssistanceRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  supplyItem SupplyItem        @relation(fields: [supplyItemId], references: [id], onDelete: Restrict)
+
+  @@unique([requestId, supplyItemId])
+  @@index([supplyItemId])
+  @@map("request_items")
+}
+
+model Feedback {
+  id        Int      @id @default(autoincrement())
+  requestId Int      @unique @map("request_id")
+  rating    Int
+  comments  String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  request AssistanceRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@map("feedback")
+}
+
+model Distribution {
+  id                         Int       @id @default(autoincrement())
+  requestId                  Int       @map("request_id")
+  releasedBy                 Int       @map("released_by")
+  receivedByName             String    @map("received_by_name") @db.VarChar(100)
+  recipientType              String    @default("FARMER") @map("recipient_type") @db.VarChar(20)
+  status                     String    @default("RELEASED") @db.VarChar(30)
+  representativeRelationship String?   @map("representative_relationship") @db.VarChar(50)
+  representativeContactNo    String?   @map("representative_contact_no") @db.VarChar(20)
+  authorizationMethod        String?   @map("authorization_method") @db.VarChar(50)
+  authorizationRemarks       String?   @map("authorization_remarks") @db.VarChar(255)
+  authorizationVerified      Boolean   @default(false) @map("authorization_verified")
+  authorizationVerifiedBy    Int?      @map("authorization_verified_by")
+  authorizationVerifiedAt    DateTime? @map("authorization_verified_at") @db.Timestamp(6)
+  distributedAt              DateTime  @default(now()) @map("distributed_at") @db.Timestamp(6)
+  remarks                    String?   @db.VarChar(255)
+
+  request               AssistanceRequest  @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  releaser              User               @relation("DistributionReleasedBy", fields: [releasedBy], references: [id], onDelete: Restrict)
+  authorizationVerifier User?              @relation("DistributionAuthorizationVerifiedBy", fields: [authorizationVerifiedBy], references: [id], onDelete: Restrict)
+  items                 DistributionItem[]
+  stockMovements        StockMovement[]
+
+  @@index([requestId])
+  @@index([releasedBy])
+  @@map("distributions")
+}
+
+model DistributionItem {
+  id               Int @id @default(autoincrement())
+  distributionId   Int @map("distribution_id")
+  supplyItemId     Int @map("supply_item_id")
+  quantityReleased Int @map("quantity_released")
+
+  distribution Distribution @relation(fields: [distributionId], references: [id], onDelete: Restrict)
+  supplyItem   SupplyItem   @relation(fields: [supplyItemId], references: [id], onDelete: Restrict)
+
+  @@unique([distributionId, supplyItemId])
+  @@index([supplyItemId])
+  @@map("distribution_items")
+}
+
+
+model StockMovement {
+  id               Int      @id @default(autoincrement())
+  supplyItemId     Int      @map("supply_item_id")
+  distributionId   Int?     @map("distribution_id")
+  recordedBy       Int      @map("recorded_by")
+  movementType     String   @map("movement_type") @db.VarChar(20)
+  quantity         Int
+  previousQuantity Int?     @map("previous_quantity")
+  newQuantity      Int?     @map("new_quantity")
+  remarks          String?  @db.VarChar(200)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  supplyItem   SupplyItem    @relation(fields: [supplyItemId], references: [id], onDelete: Restrict)
+  distribution Distribution? @relation(fields: [distributionId], references: [id], onDelete: Restrict)
+  recorder     User          @relation("MovementRecordedBy", fields: [recordedBy], references: [id], onDelete: Restrict)
+
+  @@index([supplyItemId, createdAt])
+  @@index([distributionId])
+  @@index([recordedBy])
+  @@map("stock_movements")
+}
+
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  action    String   @db.VarChar(30)
+  entity    String   @db.VarChar(40)
+  entityId  Int?     @map("entity_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@map("audit_logs")
+}
+
+model ProgramEligibilityCriteria {
+  id                Int      @id @default(autoincrement())
+  programId         Int      @unique @map("program_id")
+  requiredCrop      String?  @map("required_crop") @db.VarChar(60)
+  minimumFarmSizeHa Decimal? @map("minimum_farm_size_ha") @db.Decimal(6, 2)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  program AssistanceProgram @relation(fields: [programId], references: [id], onDelete: Restrict)
+
+  @@map("program_eligibility_criteria")
+}
+
+model FarmerEligibilityAssessment {
+  id            Int       @id @default(autoincrement())
+  farmerId      Int       @map("farmer_id")
+  programId     Int       @map("program_id")
+  autoStatus    String    @default("NEEDS_REVIEW") @map("auto_status") @db.VarChar(30)
+  status        String    @default("PENDING_VERIFICATION") @db.VarChar(30)
+  autoReasons   String[]  @default([]) @map("auto_reasons")
+  manualRemarks String?   @map("manual_remarks") @db.VarChar(255)
+  verifiedBy    Int?      @map("verified_by")
+  assessedAt    DateTime  @default(now()) @map("assessed_at") @db.Timestamp(6)
+  verifiedAt    DateTime? @map("verified_at") @db.Timestamp(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  farmer   Farmer            @relation(fields: [farmerId], references: [id], onDelete: Restrict)
+  program  AssistanceProgram @relation(fields: [programId], references: [id], onDelete: Restrict)
+  verifier User?             @relation("EligibilityVerifiedBy", fields: [verifiedBy], references: [id], onDelete: Restrict)
+
+  @@unique([farmerId, programId])
+  @@index([programId, status])
+  @@index([verifiedBy])
+  @@map("farmer_eligibility_assessments")
+}
