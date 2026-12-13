@@ -68,6 +68,7 @@ model Barangay {
 
   farmers Farmer[]
 
+  @@unique([name, municipality])
   @@map("barangays")
 }
 
@@ -284,13 +285,13 @@ model StockMovement {
 
 model AuditLog {
   id        Int      @id @default(autoincrement())
-  userId    Int      @map("user_id")
+  userId    Int?     @map("user_id")
   action    String   @db.VarChar(30)
   entity    String   @db.VarChar(40)
   entityId  Int?     @map("entity_id")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(6)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user User? @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId])
   @@map("audit_logs")

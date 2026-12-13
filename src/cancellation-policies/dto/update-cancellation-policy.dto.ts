@@ -1,7 +1,12 @@
-
 import {
-  IsInt, IsString, IsNotEmpty, IsDate, IsOptional,
-  IsBoolean, Min,
+  IsInt,
+  IsString,
+  IsNotEmpty,
+  IsDate,
+  IsOptional,
+  IsBoolean,
+  MaxLength,
+  Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -14,6 +19,7 @@ export class UpdateCancellationPolicyDto {
   @IsOptional()
   @IsString()
   @IsNotEmpty()
+  @MaxLength(5000)
   policyText?: string;
 
   @IsOptional()

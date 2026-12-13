@@ -2,6 +2,7 @@
 import {
   Injectable,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service';
@@ -14,15 +15,15 @@ export class CancellationPoliciesService {
 
   // CREATE
   async create(dto: CreateCancellationPolicyDto, userId: number) {
-    const program = await this.prisma.assistanceProgram.findUnique({
-      where: { id: dto.programId },
-    });
-
-    if (!program) {
-      throw new NotFoundException('Assistance program not found');
-    }
-
     return this.prisma.$transaction(async (tx) => {
+      const program = await tx.assistanceProgram.findUnique({
+        where: { id: dto.programId },
+      });
+
+      if (!program) {
+        throw new NotFoundException('Assistance program not found');
+      }
+
       const policy = await tx.cancellationPolicy.create({
         data: dto,
         include: { program: true },
@@ -63,25 +64,40 @@ export class CancellationPoliciesService {
     return policy;
   }
 
-  // UPDATE
+  // UPDATE / REACTIVATE
   async update(
     id: number,
     dto: UpdateCancellationPolicyDto,
     userId: number,
   ) {
-    await this.findOne(id);
-
-    if (dto.programId !== undefined) {
-      const program = await this.prisma.assistanceProgram.findUnique({
-        where: { id: dto.programId },
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.cancellationPolicy.findUnique({
+        where: { id },
       });
 
-      if (!program) {
-        throw new NotFoundException('Assistance program not found');
+      if (!existing) {
+        throw new NotFoundException('Cancellation policy not found');
       }
-    }
 
-    return this.prisma.$transaction(async (tx) => {
+      const isReactivation =
+        !existing.isActive && dto.isActive === true;
+
+      if (!existing.isActive && !isReactivation) {
+        throw new BadRequestException(
+          'Inactive cancellation policies can only be reactivated',
+        );
+      }
+
+      if (dto.programId !== undefined) {
+        const program = await tx.assistanceProgram.findUnique({
+          where: { id: dto.programId },
+        });
+
+        if (!program) {
+          throw new NotFoundException('Assistance program not found');
+        }
+      }
+
       const policy = await tx.cancellationPolicy.update({
         where: { id },
         data: dto,
@@ -91,7 +107,7 @@ export class CancellationPoliciesService {
       await tx.auditLog.create({
         data: {
           userId,
-          action: 'UPDATE',
+          action: isReactivation ? 'REACTIVATE' : 'UPDATE',
           entity: 'CancellationPolicy',
           entityId: policy.id,
         },
@@ -103,9 +119,21 @@ export class CancellationPoliciesService {
 
   // DEACTIVATE (SOFT DELETE)
   async remove(id: number, userId: number) {
-    await this.findOne(id);
-
     return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.cancellationPolicy.findUnique({
+        where: { id },
+      });
+
+      if (!existing) {
+        throw new NotFoundException('Cancellation policy not found');
+      }
+
+      if (!existing.isActive) {
+        throw new BadRequestException(
+          'Cancellation policy is already inactive',
+        );
+      }
+
       const policy = await tx.cancellationPolicy.update({
         where: { id },
         data: { isActive: false },

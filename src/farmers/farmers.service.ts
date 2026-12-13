@@ -2,6 +2,8 @@
 import {
   Injectable,
   NotFoundException,
+  ConflictException,
+  BadRequestException,
 } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service';
@@ -14,29 +16,52 @@ export class FarmersService {
 
   // CREATE FARMER
   async create(dto: CreateFarmerDto, userId: number) {
-    return this.prisma.$transaction(async (tx) => {
-      const farmer = await tx.farmer.create({
-        data: {
-          ...dto,
-          registeredBy: userId,
-          consentAt: dto.consentGiven ? new Date() : null,
-        },
-        include: {
-          barangay: true,
-        },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          userId,
-          action: 'CREATE',
-          entity: 'Farmer',
-          entityId: farmer.id,
-        },
-      });
-
-      return farmer;
+    const barangay = await this.prisma.barangay.findUnique({
+      where: { id: dto.barangayId },
     });
+
+    if (!barangay) {
+      throw new BadRequestException('Barangay does not exist');
+    }
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const farmer = await tx.farmer.create({
+          data: {
+            ...dto,
+            registeredBy: userId,
+            consentAt: dto.consentGiven ? new Date() : null,
+          },
+          include: {
+            barangay: true,
+          },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            userId,
+            action: 'CREATE',
+            entity: 'Farmer',
+            entityId: farmer.id,
+          },
+        });
+
+        return farmer;
+      });
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'Farmer number already exists',
+        );
+      }
+
+      throw error;
+    }
   }
 
   // GET ALL FARMERS
@@ -80,6 +105,16 @@ export class FarmersService {
     userId: number,
   ) {
     await this.findOne(id);
+
+    if (dto.barangayId !== undefined) {
+      const barangay = await this.prisma.barangay.findUnique({
+        where: { id: dto.barangayId },
+      });
+
+      if (!barangay) {
+        throw new BadRequestException('Barangay does not exist');
+      }
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const farmer = await tx.farmer.update({

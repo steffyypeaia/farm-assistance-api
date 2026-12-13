@@ -111,6 +111,14 @@ export class EligibilityService {
 
     const criteria = program.eligibilityCriteria;
 
+    // CHECK IF ELIGIBILITY CRITERIA ARE CONFIGURED
+    if (!criteria) {
+      missingInformation.push(
+        'Eligibility criteria have not been configured for this program',
+      );
+    }
+
+    // CHECK REQUIRED CROP
     if (criteria?.requiredCrop) {
       if (!farmer.mainCrop) {
         missingInformation.push('Farmer main crop is missing');
@@ -124,8 +132,11 @@ export class EligibilityService {
       }
     }
 
-    if (criteria?.minimumFarmSizeHa !== null &&
-        criteria?.minimumFarmSizeHa !== undefined) {
+    // CHECK MINIMUM FARM SIZE
+    if (
+      criteria?.minimumFarmSizeHa !== null &&
+      criteria?.minimumFarmSizeHa !== undefined
+    ) {
       if (farmer.farmSizeHa === null) {
         missingInformation.push('Farmer farm size is missing');
       } else if (
@@ -138,6 +149,7 @@ export class EligibilityService {
       }
     }
 
+    // DETERMINE AUTOMATIC ELIGIBILITY STATUS
     let autoStatus: string;
 
     if (reasons.length > 0) {
@@ -300,5 +312,4 @@ export class EligibilityService {
       return assessment;
     });
   }
-
 }

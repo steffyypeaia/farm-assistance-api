@@ -51,8 +51,4 @@ export class UpdateFarmerDto {
   @IsOptional()
   @IsBoolean()
   consentGiven?: boolean;
-
-  @IsOptional()
-  @IsBoolean()
-  isActive?: boolean;
 }
