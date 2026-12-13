@@ -15,6 +15,7 @@ import type { Request } from 'express';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateMyCredentialsDto } from './dto/update-my-credentials.dto';
 import { RequirePermission } from '../auth/decorators';
 
 interface AuthenticatedRequest extends Request {
@@ -28,6 +29,7 @@ interface AuthenticatedRequest extends Request {
 export class UsersController {
   constructor(private readonly service: UsersService) {}
 
+  // CREATE USER
   @Post()
   @RequirePermission('users:create')
   create(
@@ -37,18 +39,33 @@ export class UsersController {
     return this.service.create(dto, req.user.id);
   }
 
+  // GET ALL USERS
   @Get()
   @RequirePermission('users:read')
   findAll() {
     return this.service.findAll();
   }
 
+  // GET ONE USER
   @Get(':id')
   @RequirePermission('users:read')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.service.findOne(id);
   }
 
+  // CHANGE OWN PASSWORD
+  @Patch('me/password')
+  updateMyPassword(
+    @Body() dto: UpdateMyCredentialsDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.service.updateMyPassword(
+      req.user.id,
+      dto,
+    );
+  }
+
+  // UPDATE USER (ADMIN)
   @Patch(':id')
   @RequirePermission('users:update')
   update(
@@ -59,6 +76,7 @@ export class UsersController {
     return this.service.update(id, dto, req.user.id);
   }
 
+  // DEACTIVATE USER
   @Delete(':id')
   @RequirePermission('users:delete')
   remove(

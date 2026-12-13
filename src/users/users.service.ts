@@ -12,6 +12,7 @@ import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateMyCredentialsDto } from './dto/update-my-credentials.dto';
 
 @Injectable()
 export class UsersService {
@@ -194,6 +195,69 @@ export class UsersService {
 
       throw error;
     }
+  }
+
+  // CHANGE OWN PASSWORD
+  async updateMyPassword(
+    userId: number,
+    dto: UpdateMyCredentialsDto,
+  ) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user || !user.isActive) {
+      throw new NotFoundException('User not found');
+    }
+
+    const isPasswordValid = await bcrypt.compare(
+      dto.currentPassword,
+      user.passwordHash,
+    );
+
+    if (!isPasswordValid) {
+      throw new BadRequestException(
+        'Current password is incorrect',
+      );
+    }
+
+    const isSamePassword = await bcrypt.compare(
+      dto.newPassword,
+      user.passwordHash,
+    );
+
+    if (isSamePassword) {
+      throw new BadRequestException(
+        'New password must be different from current password',
+      );
+    }
+
+    const newPasswordHash = await bcrypt.hash(
+      dto.newPassword,
+      10,
+    );
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          passwordHash: newPasswordHash,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: 'UPDATE_PASSWORD',
+          entity: 'User',
+          entityId: userId,
+        },
+      });
+
+      return {
+        message: 'Password updated successfully',
+      };
+    });
   }
 
   // SOFT DELETE / DEACTIVATE USER

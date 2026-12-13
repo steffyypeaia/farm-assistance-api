@@ -23,7 +23,8 @@ export class UpdateUserDto {
 
   @IsOptional()
   @IsString()
-  @MinLength(8)
+  @MinLength(6)
+  @MaxLength(20)
   password?: string;
 
   @IsOptional()
