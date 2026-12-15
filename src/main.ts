@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 
 async function bootstrap() {
   // Validate required environment variables
@@ -23,9 +24,14 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api');
 
-  // CORS for the future Nuxt.js frontend
+  // CORS for local development and deployed frontend
+  const allowedOrigins = [
+    'http://localhost:3001',
+    ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),
+  ];
+
   app.enableCors({
-    origin: 'http://localhost:3000',
+    origin: allowedOrigins,
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   });
@@ -38,7 +44,31 @@ async function bootstrap() {
     }),
   );
 
-  await app.listen(process.env.PORT ?? 3000);
+  // Swagger API Documentation
+  const config = new DocumentBuilder()
+    .setTitle('Farm Assistance System API')
+    .setDescription(
+      'API documentation for the Farm Assistance System. ' +
+        'This API manages farmers, assistance programs, eligibility, ' +
+        'assistance requests, distributions, inventory, feedback, users, and audit logs.',
+    )
+    .setVersion('1.0')
+    .addBearerAuth()
+    .build();
+
+  const document = SwaggerModule.createDocument(app, config);
+
+  SwaggerModule.setup('docs', app, document, {
+    useGlobalPrefix: true,
+  });
+
+  // Render server configuration
+  const port = Number(process.env.PORT) || 3000;
+
+  await app.listen(port, '0.0.0.0');
+
+  console.log(`Application running on port ${port}`);
+  console.log(`Swagger documentation: /api/docs`);
 }
 
 void bootstrap();
